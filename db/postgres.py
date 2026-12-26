@@ -49,4 +49,7 @@ def add_handoff(visit_id, reason):
         conn.execute(
             "INSERT INTO handoffs (visit_id, reason) VALUES (%s, %s) ON CONFLICT DO NOTHING",
             (visit_id, reason))
-        
+
+def cancel_visit(visit_id):
+    with connect() as conn:
+        conn.execute("UPDATE visits SET status = 'cancelled' WHERE id = %s", (visit_id,))        
