@@ -14,3 +14,8 @@ class Extraction(BaseModel):
     urgent: bool
     question: str | None
     language: Literal["hi", "en", "mixed"]
+
+class Answer(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    answered: bool
+    reply: str

@@ -2,6 +2,8 @@ from dotenv import load_dotenv
 from langchain_groq import ChatGroq
 from agents.schema import Extraction
 from agents.safety import check_danger, ELECTRIC_MESSAGE
+from agents.schema import Extraction, Answer
+from rag.retrieve import search
 
 load_dotenv()
 
@@ -48,6 +50,23 @@ def next_question(details):
             return question
     return None  # nothing is missing   
 
+ANSWER_PROMPT = """Answer the customer using only the information given.
+Set answered to false if the exact thing asked is not there, such as a repair amount.
+Then say you do not know it and the team will call. You may mention the visit charge.
+Never invent prices or promises. Reply in one or two short sentences."""
+
+def answer_question(question):
+    found = "\n".join(search(question))
+    model = ChatGroq(model="openai/gpt-oss-120b", temperature=0, timeout=20, max_retries=0)
+    form = model.with_structured_output(Answer, method="json_schema", strict=True)
+    for attempt in range(2):
+        try:
+            return form.invoke([("system", ANSWER_PROMPT),
+                                ("human", f"Information:\n{found}\n\nQuestion: {question}")])
+        except Exception as error:
+            print("Model error:", error)
+    return Answer(answered=False, reply="I cannot check that now. Our team will call you.")
+
 def new_state():
     return {"details": {}, "question": QUESTIONS["problem"], "reply": QUESTIONS["problem"],
             "offer": None, "vague_count": 0, "turns": 0, "asking_reschedule": False,
@@ -59,6 +78,7 @@ def finish(s, reply, action=None, reason=""):
 
 def handle_reply(state, text):
     s = dict(state)
+    s["note"] = ""
     warning = check_danger(text)
     if warning:
         return finish(s, warning, "urgent", "danger reported")
@@ -84,9 +104,14 @@ def handle_reply(state, text):
         return finish(s, "Your visit is cancelled.", "cancel")
     if form.urgent:
         return finish(s, ELECTRIC_MESSAGE, "urgent", "danger reported")
+    if form.question:
+        answer = answer_question(form.question)
+        s["note"] = answer.reply
+        if not answer.answered:
+            s["unanswered"] = s.get("unanswered", []) + [form.question]
 
     s["details"] = update_details(s["details"], form)
-    if "preferred_slot" not in s["details"] and (s["question"] == s["offer"] or form.slot_certainty == "vague"):
+    if not form.question and "preferred_slot" not in s["details"] and (s["question"] == s["offer"] or form.slot_certainty == "vague"):
         s["vague_count"] += 1
         if s["vague_count"] == 2:
             return finish(s, "Our team will call you to fix the time.", "handoff", "preferred time not clear")

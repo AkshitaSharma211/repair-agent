@@ -8,8 +8,11 @@ if not can_call(visit_id):
 state = new_state()
 while not state["done"]:
     state = handle_reply(state, input(state["reply"] + "\n> "))
-print(state["reply"])
+    if state.get("note"):
+        print(state["note"])
 
+for q in state.get("unanswered", []):
+    add_handoff(visit_id, "unanswered question: " + q)
 if state["action"] == "do_not_call":
     set_do_not_call(visit_id)
 elif state["action"] == "cancel":
