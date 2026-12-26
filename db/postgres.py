@@ -31,3 +31,14 @@ def save_response(state, attempt, input_no, outcome, key):
                 (visit_id, state["reason"]))
         if status:
             conn.execute("UPDATE visits SET status = %s WHERE id = %s", (status, visit_id))
+
+def set_do_not_call(visit_id):
+    with connect() as conn:
+        conn.execute(
+            """UPDATE customers SET do_not_call = TRUE
+               WHERE id = (SELECT customer_id FROM visits WHERE id = %s)""",
+            (visit_id,))
+        conn.execute("UPDATE visits SET status = 'needs_human' WHERE id = %s", (visit_id,))
+        conn.execute(
+            "INSERT INTO handoffs (visit_id, reason) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+            (visit_id, "do not call: confirm another way"))
