@@ -43,13 +43,14 @@ def set_do_not_call(visit_id):
             "INSERT INTO handoffs (visit_id, reason) VALUES (%s, %s) ON CONFLICT DO NOTHING",
             (visit_id, "do not call: confirm another way"))
 
-def add_handoff(visit_id, reason):
+def add_handoff(visit_id, reason, priority="normal"):
     with connect() as conn:
         conn.execute("UPDATE visits SET status = 'needs_human' WHERE id = %s", (visit_id,))
         conn.execute(
-            "INSERT INTO handoffs (visit_id, reason) VALUES (%s, %s) ON CONFLICT DO NOTHING",
-            (visit_id, reason))
-
+            """INSERT INTO handoffs (visit_id, reason, priority) VALUES (%s, %s, %s)
+               ON CONFLICT DO NOTHING""",
+            (visit_id, reason, priority))
+        
 def cancel_visit(visit_id):
     with connect() as conn:
         conn.execute("UPDATE visits SET status = 'cancelled' WHERE id = %s", (visit_id,))        

@@ -17,4 +17,6 @@ elif state["action"] == "cancel":
 elif state["action"] == "handoff":
     add_handoff(visit_id, state["reason"])
 
+if state["action"] == "urgent":
+    add_handoff(visit_id, state["reason"], "urgent")
 print("Collected:", state["details"])

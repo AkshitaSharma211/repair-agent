@@ -60,11 +60,11 @@ def handle_reply(state, text):
     s = dict(state)
     warning = check_danger(text)
     if warning:
-        return finish(s, warning)
+        return finish(s, warning, "urgent", "danger reported")
 
     form = extract(f"Question asked: {s['question']}\nCustomer reply: {text}")
     if form is None:
-        return finish(s, "Our team will call you.")
+        return finish(s, "Our team will call you.", "handoff", "model did not respond")
 
     if s["asking_reschedule"]:
         s["asking_reschedule"] = False
@@ -82,7 +82,7 @@ def handle_reply(state, text):
     if form.intent == "cancel":
         return finish(s, "Your visit is cancelled.", "cancel")
     if form.urgent:
-        return finish(s, ELECTRIC_MESSAGE)
+        return finish(s, ELECTRIC_MESSAGE, "urgent", "danger reported")
 
     s["details"] = update_details(s["details"], form)
     if "preferred_slot" not in s["details"] and (s["question"] == s["offer"] or form.slot_certainty == "vague"):
@@ -94,8 +94,10 @@ def handle_reply(state, text):
 
     s["turns"] += 1
     question = next_question(s["details"])
-    if question is None or s["turns"] == 6:
+    if question is None:
         return finish(s, "Thank you.")
+    if s["turns"] == 6:
+        return finish(s, "Our team will call you.", "handoff", "details incomplete")
     if s["offer"] and "time" in question:
         question = s["offer"]
     s["question"] = s["reply"] = question
