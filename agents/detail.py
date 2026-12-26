@@ -22,3 +22,25 @@ def extract(text):
         except Exception as error:
             print("Model error:", error)
     return None  # later, this goes to a human
+
+QUESTIONS = {
+    "problem": "What is the problem with your appliance?",
+    "landmark": "Is there a landmark near your address?",
+    "preferred_slot": "Which time suits you: 09-11, 11-13, 14-16 or 16-18?",
+}
+
+def update_details(details, form):
+    new = dict(details)
+    for field in QUESTIONS:
+        value = getattr(form, field)
+        if field == "preferred_slot" and form.slot_certainty != "firm":
+            continue  # do not accept a "maybe" time
+        if value is not None:
+            new[field] = value
+    return new
+
+def next_question(details):
+    for field, question in QUESTIONS.items():
+        if field not in details:
+            return question
+    return None  # nothing is missing   
