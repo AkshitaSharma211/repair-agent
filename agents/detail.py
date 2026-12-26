@@ -87,6 +87,8 @@ def handle_reply(state, text):
     if form is None:
         return finish(s, "Our team will call you.", "handoff", "model did not respond")
 
+    s["forms"] = s.get("forms", []) + [form.model_dump()]
+    
     if s["asking_reschedule"]:
         s["asking_reschedule"] = False
         if form.intent not in ("reschedule", "cancel", "do_not_call"):
@@ -107,6 +109,7 @@ def handle_reply(state, text):
     if form.question:
         answer = answer_question(form.question)
         s["note"] = answer.reply
+        s["transcript"] = s.get("transcript", []) + [{"question": s["question"], "reply": text}]
         if not answer.answered:
             s["unanswered"] = s.get("unanswered", []) + [form.question]
 

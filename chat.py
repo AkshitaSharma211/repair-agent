@@ -1,5 +1,6 @@
 from agents.detail import new_state, handle_reply
 from db.postgres import can_call, set_do_not_call, add_handoff, cancel_visit
+from db.mongo import save_call
 
 visit_id = int(input("Visit id (1-10): "))
 if not can_call(visit_id):
@@ -23,3 +24,5 @@ elif state["action"] == "handoff":
 if state["action"] == "urgent":
     add_handoff(visit_id, state["reason"], "urgent")
 print("Collected:", state["details"])
+
+save_call(visit_id, state)
