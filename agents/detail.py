@@ -4,6 +4,7 @@ from agents.schema import Extraction
 from agents.safety import check_danger, ELECTRIC_MESSAGE
 from agents.schema import Extraction, Answer
 from rag.retrieve import search
+from db.postgres import hold_slot, free_slots, SLOTS
 
 load_dotenv()
 
@@ -88,7 +89,7 @@ def handle_reply(state, text):
         return finish(s, "Our team will call you.", "handoff", "model did not respond")
 
     s["forms"] = s.get("forms", []) + [form.model_dump()]
-    
+
     if s["asking_reschedule"]:
         s["asking_reschedule"] = False
         if form.intent not in ("reschedule", "cancel", "do_not_call"):
@@ -120,7 +121,21 @@ def handle_reply(state, text):
             return finish(s, "Our team will call you to fix the time.", "handoff", "preferred time not clear")
         morning = form.preferred_slot in ("09-11", "11-13")
         s["offer"] = "Which time is better: " + ("09-11 or 11-13?" if morning else "14-16 or 16-18?")
-
+    slot = s["details"].get("preferred_slot")
+    if slot and slot != s.get("held_slot"):
+        if hold_slot(s["visit_id"], slot):
+            s["held_slot"] = slot
+        else:
+            del s["details"]["preferred_slot"]
+            free = free_slots(s["visit_id"])
+            if not free:
+                return finish(s, "No time is free. Our team will call you.", "handoff", "all slots full")
+            free.sort(key=lambda x: abs(SLOTS.index(x) - SLOTS.index(slot)))  # nearest first
+            s["offer"] = f"{slot} is full. Which time suits you: {' or '.join(free[:2])}?"
+            s["offering_free"] = True
+    elif not slot and s.get("offering_free") and s["question"] == s["offer"] and not form.question:
+        return finish(s, "Our team will call you to fix the time.", "handoff", "offered slots refused")
+    
     s["turns"] += 1
     question = next_question(s["details"])
     if question is None:

@@ -53,4 +53,37 @@ def add_handoff(visit_id, reason, priority="normal"):
         
 def cancel_visit(visit_id):
     with connect() as conn:
-        conn.execute("UPDATE visits SET status = 'cancelled' WHERE id = %s", (visit_id,))        
+        conn.execute("UPDATE schedule SET status = 'released' WHERE visit_id = %s", (visit_id,))
+SLOTS = ["09-11", "11-13", "14-16", "16-18"]
+
+def hold_slot(visit_id, slot):
+    for attempt in range(3):  # retry if someone else grabs the same technician
+        with connect() as conn:
+            conn.execute("""UPDATE schedule SET status = 'released'
+                            WHERE visit_id = %s AND status IN ('held','booked')""", (visit_id,))
+            row = conn.execute(
+                """INSERT INTO schedule (visit_id, technician_id, visit_date, slot, status, reason)
+                   SELECT v.id, t.id, v.visit_date, %(slot)s::text, 'held', 'customer asked for this slot'
+                   FROM visits v CROSS JOIN technicians t
+                   WHERE v.id = %(visit)s AND NOT EXISTS (
+                       SELECT 1 FROM schedule s
+                       WHERE s.technician_id = t.id AND s.visit_date = v.visit_date
+                         AND s.slot = %(slot)s::text AND s.status IN ('held','booked'))
+                   ORDER BY t.id LIMIT 1
+                   ON CONFLICT DO NOTHING RETURNING id""",
+                {"visit": visit_id, "slot": slot}).fetchone()
+            if row:
+                return True
+            conn.rollback()  # keep the old slot if the new one is full
+    return False
+
+def free_slots(visit_id):
+    with connect() as conn:
+        rows = conn.execute(
+            """SELECT x.slot FROM unnest(%s::text[]) AS x(slot), visits v
+               WHERE v.id = %s AND
+                 (SELECT count(*) FROM schedule s WHERE s.visit_date = v.visit_date
+                    AND s.slot = x.slot AND s.status IN ('held','booked'))
+                 < (SELECT count(*) FROM technicians)""",
+            (SLOTS, visit_id)).fetchall()
+    return [row[0] for row in rows]               
