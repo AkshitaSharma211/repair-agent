@@ -1,6 +1,7 @@
 from dotenv import load_dotenv
 from langchain_groq import ChatGroq
 from agents.schema import Extraction
+from agents.safety import check_danger, ELECTRIC_MESSAGE
 
 load_dotenv()
 
@@ -45,3 +46,57 @@ def next_question(details):
         if field not in details:
             return question
     return None  # nothing is missing   
+
+def new_state():
+    return {"details": {}, "question": QUESTIONS["problem"], "reply": QUESTIONS["problem"],
+            "offer": None, "vague_count": 0, "turns": 0, "asking_reschedule": False,
+            "done": False, "action": None, "reason": ""}
+
+def finish(s, reply, action=None, reason=""):
+    s.update(done=True, reply=reply, action=action, reason=reason)
+    return s
+
+def handle_reply(state, text):
+    s = dict(state)
+    warning = check_danger(text)
+    if warning:
+        return finish(s, warning)
+
+    form = extract(f"Question asked: {s['question']}\nCustomer reply: {text}")
+    if form is None:
+        return finish(s, "Our team will call you.")
+
+    if s["asking_reschedule"]:
+        s["asking_reschedule"] = False
+        if form.intent not in ("reschedule", "cancel", "do_not_call"):
+            return finish(s, "Our team will call you.", "handoff", "not home, reschedule or cancel unclear")
+        if form.intent == "reschedule":
+            s["details"] = {k: v for k, v in s["details"].items() if k != "preferred_slot"}
+    elif form.intent == "not_available":
+        s["asking_reschedule"] = True
+        s["question"] = s["reply"] = "Would you like to reschedule or cancel?"
+        return s
+
+    if form.intent == "do_not_call":
+        return finish(s, "Sorry for the trouble. We will not call you again.", "do_not_call")
+    if form.intent == "cancel":
+        return finish(s, "Your visit is cancelled.", "cancel")
+    if form.urgent:
+        return finish(s, ELECTRIC_MESSAGE)
+
+    s["details"] = update_details(s["details"], form)
+    if "preferred_slot" not in s["details"] and (s["question"] == s["offer"] or form.slot_certainty == "vague"):
+        s["vague_count"] += 1
+        if s["vague_count"] == 2:
+            return finish(s, "Our team will call you to fix the time.", "handoff", "preferred time not clear")
+        morning = form.preferred_slot in ("09-11", "11-13")
+        s["offer"] = "Which time is better: " + ("09-11 or 11-13?" if morning else "14-16 or 16-18?")
+
+    s["turns"] += 1
+    question = next_question(s["details"])
+    if question is None or s["turns"] == 6:
+        return finish(s, "Thank you.")
+    if s["offer"] and "time" in question:
+        question = s["offer"]
+    s["question"] = s["reply"] = question
+    return s
