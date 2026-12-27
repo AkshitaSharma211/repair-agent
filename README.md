@@ -66,8 +66,8 @@ docker compose exec mongo mongosh repair --quiet --eval "db.transcripts.findOne(
 ```
 
 ## LangSmith traces
-- Successful call: ADD LINK
-- Failed model call: ADD LINK (caused on purpose with a wrong API key; the program retried once, then sent the case to a human)
+- Successful call: https://aws.smith.langchain.com/public/f90cb27e-38e9-452c-a206-b5cfda5a3224/r/01a2b6c9-e1df-734d-8291-239c309667a7
+- Failed model call: https://aws.smith.langchain.com/public/dcf2ef1c-ff7c-44c3-b47e-dda8285e0bbe/r/01a2b6ca-a61c-72af-a06f-87edf3f58413 (caused on purpose with a wrong API key; the program retried once, then sent the case to a human)
 
 ## Fine-tuning samples
 [data/finetune_samples.jsonl](data/finetune_samples.jsonl) has 10 examples. No model was trained.
