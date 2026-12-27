@@ -117,7 +117,9 @@ def handle_reply(state, text):
     s["details"] = update_details(s["details"], form)
     if not form.question and "preferred_slot" not in s["details"] and (s["question"] == s["offer"] or form.slot_certainty == "vague"):
         s["vague_count"] += 1
-        if s["vague_count"] == 2:
+        if s["vague_count"] == 2: 
+            options = ["14-16", "16-18"] if "14-16" in s["offer"] else ["09-11", "11-13"]
+            any(hold_slot(s["visit_id"], x) for x in options)  # holds the first free one            
             return finish(s, "Our team will call you to fix the time.", "handoff", "preferred time not clear")
         morning = form.preferred_slot in ("09-11", "11-13")
         s["offer"] = "Which time is better: " + ("09-11 or 11-13?" if morning else "14-16 or 16-18?")
